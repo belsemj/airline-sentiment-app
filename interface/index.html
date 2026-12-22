@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Airline Sentiment</title>
+<meta name="claude:search" content="Application qui lit l’humeur d’un tweet en anglais : négatif, neutre ou positif. On écrit un tweet, le ciel devient orageux, couvert ou ensoleillé, et trois modèles répondent côte à côte. On peut voir quels mots ont compté et retrouver ses derniers tweets. Bleu ciel, nuages, gros titres, bulle qui sourit. Autres noms : analyse de sentiment, météo du tweet, démo NLP.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icone.png">
+<style>
+/* La météo du tweet : le ciel prend l'humeur du texte. Orage = négatif, couvert = neutre, soleil = positif. */
+@font-face{font-family:Rubik;src:url(rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@property --ciel{syntax:"<color>";inherits:true;initial-value:#1d9bf0}
+@property --n1{syntax:"<color>";inherits:true;initial-value:#63b9f4}
+@property --n2{syntax:"<color>";inherits:true;initial-value:#b3dbfa}
+@property --n3{syntax:"<color>";inherits:true;initial-value:#ffffff}
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
+:root{--ink:#06143a;--sky:#1d9bf0;--pale:#d3ebfd;--ligne:#c9dbe9;--lien:#0b5fa5;--gris:#43576b;
+--neg:#f4212e;--neu:#7b8ea3;--pos:#00ba7c;--negt:#b80f1c;--neut:#43576b;--post:#006b47;--negl:#ffdfe1;--neul:#e3eaf1;--posl:#cbf4e4}
+*{box-sizing:border-box;min-width:0}html{height:100%;-webkit-text-size-adjust:100%;scroll-padding-top:84px}
+body{--ciel:#1d9bf0;--n1:#63b9f4;--n2:#b3dbfa;--n3:#fff;--txt:#06143a;--trait:#06143a;margin:0;min-height:100%;background:var(--ciel);color:var(--txt);font:400 17px/1.45 Rubik,"Trebuchet MS",system-ui,sans-serif;overflow-x:clip;transition:--ciel .9s,--n1 .9s,--n2 .9s,--n3 .9s,color .5s}
+body.neg{--ciel:#2a3f7a;--n1:#3d548e;--n2:#7489b7;--n3:#c9d3e6;--txt:#fff;--trait:#fff}
+body.neu{--ciel:#98bcd6;--n1:#b7d0e1;--n2:#d5e3ed;--n3:#f4f8fb}
+body.pos{--ciel:#3fb3fa;--n1:#8fd2fc;--n2:#cdeafe;--n3:#fff}
+h1,h2{margin:0;font-weight:900;text-transform:uppercase;letter-spacing:-.012em;text-wrap:balance}p{margin:0}ul{list-style:none;margin:0;padding:0}
+button,textarea{font:inherit;color:inherit}button{cursor:pointer}svg{display:block}a{color:inherit}b{font-weight:700}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}.neg :focus-visible{outline-color:#fff}.win :focus-visible,.neg .win :focus-visible{outline-color:var(--ink)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}[hidden]{display:none!important}
+.nav{position:sticky;top:0;z-index:20;height:60px;display:flex;align-items:center;gap:10px;background:#fff;color:var(--ink);padding:0 clamp(16px,2.4vw,32px);border-bottom:3px solid var(--ink)}
+.marque{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;margin-right:auto;white-space:nowrap}.marque .masc{width:40px;flex:none}.mini{display:none}@media (max-width:560px){.grande{display:none}.mini{display:inline}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;background:var(--ink);color:#fff;border:3px solid var(--ink);border-radius:99px;padding:7px 22px;font-weight:700;font-size:16.500px;text-decoration:none;white-space:nowrap;transition:transform .15s,background .2s,color .2s,opacity .2s}
+.btn:hover{transform:translateY(-2px)}.btn:active{transform:translateY(1px) scale(.97)}.btn svg{width:22px;height:22px}.btn.vide{background:transparent;color:var(--ink)}.btn.vide:hover{background:var(--pale)}.btn:disabled{opacity:.55;cursor:default;transform:none}
+.nav .btn{min-height:42px;padding:5px 18px;font-size:16px}
+/* fenêtre à contour décalé, comme dans la présentation */
+.cadre{position:relative;isolation:isolate}
+.cadre::before{content:"";position:absolute;inset:0;z-index:-1;border:3px solid var(--trait);border-radius:26px;transform:translate(calc(14px + var(--mx,0)*8px),calc(14px + var(--my,0)*8px));transition:border-color .6s}
+.win{position:relative;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:26px;overflow:hidden}
+.fa{display:inline-block;width:1.3em;height:1.3em;flex:none;color:var(--c)}
+.c0{--c:var(--neg);--ct:var(--negt);--cl:var(--negl)}.c1{--c:var(--neu);--ct:var(--neut);--cl:var(--neul)}.c2{--c:var(--pos);--ct:var(--post);--cl:var(--posl)}
+.at{color:var(--lien)}
+#fx,#pluie{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#fx{z-index:40}#pluie{z-index:0}
+@keyframes monte{from{transform:translateY(26px);opacity:0}}@keyframes grandit{from{transform:scale(.88);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="f0" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="currentColor"/><g fill="none" stroke="#fff" stroke-width="3.100" stroke-linecap="round"><path d="M9 12l7 3.400M31 12l-7 3.400M12.500 30q7.500-8 15 0"/></g><circle cx="14" cy="19.500" r="2.700" fill="#fff"/><circle cx="26" cy="19.500" r="2.700" fill="#fff"/></symbol>
+<symbol id="f1" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="currentColor"/><path d="M13 27h14" stroke="#fff" stroke-width="3.100" stroke-linecap="round"/><circle cx="14" cy="17" r="2.700" fill="#fff"/><circle cx="26" cy="17" r="2.700" fill="#fff"/></symbol>
+<symbol id="f2" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="currentColor"/><path d="M11 23q9 13 18 0z" fill="#fff" stroke="#fff" stroke-width="2.600" stroke-linejoin="round"/><circle cx="14" cy="15.500" r="2.700" fill="#fff"/><circle cx="26" cy="15.500" r="2.700" fill="#fff"/></symbol>
+<symbol id="f9" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#d3deea"/><g fill="#7b8ea3"><circle cx="11.500" cy="20" r="2.800"/><circle cx="20" cy="20" r="2.800"/><circle cx="28.500" cy="20" r="2.800"/></g></symbol>
+<symbol id="i-suite" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M12.500 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round"/></symbol>
+<symbol id="avion" viewBox="0 0 220 104"><path d="M22 56L8 10h26l30 38z" fill="#06143a"/><path d="M12 58c16-16 50-20 92-20h66c24 0 42 9 44 19-2 10-20 17-44 17H62c-26 0-44-8-50-16z" fill="#fff"/><path d="M116 60L78 100h24l58-40zM34 58L16 74h16l28-16z" fill="#06143a"/><g fill="#06143a"><rect x="80" y="45" width="7" height="9" rx="3.500"/><rect x="95" y="45" width="7" height="9" rx="3.500"/><rect x="110" y="45" width="7" height="9" rx="3.500"/><rect x="125" y="45" width="7" height="9" rx="3.500"/><rect x="140" y="45" width="7" height="9" rx="3.500"/><rect x="155" y="45" width="7" height="9" rx="3.500"/><path d="M180 45c10 1 18 4 23 9h-23z"/></g></symbol>
+</defs></svg>
+
+<style>
+.scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.soleil{position:absolute;right:-2vw;top:70px;width:min(40vw,340px);transform:translateY(110vh);transition:transform 1.2s cubic-bezier(.2,.9,.25,1)}
+.pos .soleil{transform:translateY(38vh)}.pos.sur .soleil{transform:none}
+.rayons{transform-origin:150px 150px;animation:tourne 60s linear infinite}@keyframes tourne{to{transform:rotate(1turn)}}
+.eclair{position:absolute;left:49vw;top:66px;width:96px;opacity:0}.neg.sur .eclair{animation:eclair 1.500s cubic-bezier(.2,.8,.2,1) .25s both}@keyframes eclair{0%{opacity:0;transform:translateY(-60px) scale(.7)}18%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
+.nuages{position:absolute;inset:auto -5vw 0;height:clamp(150px,27vh,250px);transition:transform 1.100s cubic-bezier(.2,.8,.2,1)}.nuages svg{width:100%;height:100%;overflow:visible}
+.nuages g{transform:translateX(calc(var(--mx,0)*var(--p)))}.neu .nuages{transform:translateY(-9vh)}.neg .nuages{transform:translateY(-4vh)}.pos.sur .nuages{transform:translateY(4vh)}
+.vole{position:absolute;left:0;bottom:clamp(110px,21vh,190px);width:clamp(96px,11vw,150px);animation:vole 38s linear infinite -10s}@keyframes vole{from{transform:translate(-170px,14px)}50%{transform:translate(50vw,-14px)}to{transform:translate(calc(100vw + 40px),6px)}}
+.neg .vole svg{animation:trous .42s ease-in-out infinite alternate}@keyframes trous{from{transform:rotate(-5deg) translateY(-5px)}to{transform:rotate(6deg) translateY(7px)}}
+.masc{display:block;cursor:pointer}.masc svg{width:100%;height:auto;overflow:visible}
+</style>
+<div class="scene" aria-hidden="true">
+<svg class="soleil" viewBox="0 0 300 300"><g class="rayons" fill="#ffd96b" id="rayons"></g><circle cx="150" cy="150" r="88" fill="#ffc93c"/></svg>
+<svg class="eclair" viewBox="0 0 100 160"><path d="M62 4L14 88h32L34 156l54-92H54z" fill="#ffe27a" stroke="#06143a" stroke-width="6" stroke-linejoin="round"/></svg>
+<div class="vole"><svg viewBox="0 0 220 104"><use href="#avion"/></svg></div>
+<div class="nuages"><svg viewBox="0 0 1200 220" preserveAspectRatio="xMidYMax slice" id="nuages"></svg></div>
+</div>
+<canvas id="pluie" aria-hidden="true"></canvas>
+
+<header class="nav"><div class="marque"><span class="masc" id="m0"></span>Airline Sentiment</div><button class="btn vide" id="b-info" aria-label="Comment ça marche"><span class="grande">Comment ça marche</span><span class="mini">Infos</span></button></header>
+
+<style>
+main{position:relative;z-index:1;max-width:1280px;margin:auto;padding:0 clamp(18px,4vw,52px) 40px}
+.haut{display:grid;grid-template-columns:minmax(0,1.120fr) minmax(0,1fr);gap:clamp(36px,5.500vw,84px);align-items:center;min-height:calc(100dvh - 60px);padding-block:26px 40px}
+.gauche{display:grid;gap:clamp(14px,2.400vh,24px)}
+h1{font-size:clamp(34px,4.550vw,74px);line-height:1}.chapo{font-size:clamp(17px,1.450vw,20px);max-width:34em}
+.compo{display:grid;grid-template-rows:auto auto}
+#txt{width:100%;border:0;outline:0;resize:none;background:transparent;padding:18px 56px 6px 22px;font-size:clamp(20px,1.900vw,26px);font-weight:500;line-height:1.3;height:clamp(112px,19vh,160px);display:block}#txt.long{font-size:20px}#txt.tres{font-size:17.500px}#txt::placeholder{color:#657a8e;font-weight:400}
+.compo:focus-within{background:#f5fbff}.efface{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:99px;background:transparent;color:var(--gris);display:grid;place-items:center}.efface:hover{background:var(--pale)}.efface svg{width:20px;height:20px}
+.bas{display:flex;align-items:center;gap:14px;padding:10px 12px 12px 22px;border-top:2px solid var(--ligne)}
+.direct{flex:1;display:flex;align-items:center;gap:9px;font-size:15.500px;line-height:1.25;color:var(--gris)}.direct .fa{width:26px;height:26px}.direct b{color:var(--ct)}
+.cadre.balaye .win::after{content:"";position:absolute;inset:0 auto 0 0;width:90px;background:linear-gradient(90deg,transparent,rgb(29 155 240/.28),transparent);animation:balaye 1.150s linear infinite;pointer-events:none}@keyframes balaye{from{transform:translateX(-100px)}to{transform:translateX(760px)}}
+.ex{display:flex;flex-wrap:wrap;gap:9px;align-items:center;font-size:16px}.ex button{min-height:44px;border:3px solid var(--ink);background:#fff;color:var(--ink);border-radius:99px;padding:5px 17px;font-weight:600;transition:transform .15s,background .2s}.ex button:hover{background:var(--pale);transform:translateY(-2px)}
+.droite{position:relative;display:grid;align-items:center;min-height:min(470px,68vh)}
+#m1{position:absolute;z-index:3;width:min(82%,340px);left:50%;top:50%;transform:translate(-50%,-56%);transition:left .7s cubic-bezier(.3,1.200,.4,1),top .7s cubic-bezier(.3,1.200,.4,1),width .7s cubic-bezier(.3,1.200,.4,1),transform .7s}
+.droite.plein #m1{transform:none}.place{flex:none;width:112px;height:106px}
+#m2{display:none}
+@media (max-width:899px){.haut{grid-template-columns:minmax(0,1fr);min-height:0;gap:34px;padding-block:24px 20px}h1{font-size:clamp(34px,10.600vw,64px)}.droite{min-height:0}.droite:not(.plein) #m1{display:none}.place{width:92px;height:87px}#m2{display:block;position:absolute;z-index:3;width:84px;right:14px;top:-62px}.bas{padding-left:16px}#txt{padding-left:16px;height:118px}.gauche .cadre{margin:42px 12px 0 0}.droite.plein{min-height:calc(100dvh - 96px);align-items:start}.ex{flex-wrap:nowrap;overflow-x:auto;margin-inline:-18px;padding:3px 18px;scrollbar-width:none}.ex button{flex:none}h1{padding-right:4px}}
+@media (max-width:480px){.bas{flex-wrap:wrap;padding:12px 14px 14px}.bas .btn{width:100%;min-height:50px;font-size:18px}.direct{flex:1 0 100%}}
+</style>
+<main>
+<div class="haut">
+<div class="gauche">
+<h1>Quelle humeur dans ce tweet&nbsp;?</h1>
+<p class="chapo">Écrivez en anglais. Trois modèles lisent votre tweet, et le ciel change avec lui.</p>
+<form class="cadre" id="form"><div class="win compo"><label class="vh" for="txt">Votre tweet, en anglais</label><textarea id="txt" maxlength="280" enterkeyhint="send" spellcheck="false" placeholder="Quoi de neuf ?"></textarea><button type="button" class="efface" id="efface" aria-label="Effacer le tweet" hidden><svg aria-hidden="true"><use href="#i-croix"/></svg></button><div class="bas"><p class="direct" id="direct"></p><button class="btn" id="go">Analyser</button></div></div><div class="masc" id="m2"></div></form>
+<div class="ex" id="ex" role="group" aria-label="Exemples de tweets"></div>
+</div>
+<div class="droite" id="droite"><div class="masc" id="m1"></div>
+<style>
+.rep{animation:grandit .5s cubic-bezier(.2,1.200,.3,1);scroll-margin-top:84px}.rep .win{min-height:min(440px,64vh);display:flex;flex-direction:column}
+.onglets{display:flex;gap:6px;background:var(--ink);padding:9px 9px 0}.onglets button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:14px 14px 0 0;background:#24386b;color:#fff;font-weight:600;font-size:16px;padding:6px 4px;transition:background .2s}.onglets button:hover{background:#35509a}.onglets button[aria-selected=true]{background:#fff;color:var(--ink);font-weight:800}.onglets .fa{width:24px;height:24px}.onglets .arrive{animation:grandit .4s cubic-bezier(.2,1.800,.4,1)}
+.corps{padding:22px 24px 20px;display:flex;flex-direction:column;gap:18px;flex:1}
+.verdict{display:flex;align-items:center;gap:20px}.verdict .v{font-weight:900;font-size:clamp(34px,3.500vw,50px);line-height:1;text-transform:uppercase;letter-spacing:-.015em;color:var(--ct)}.verdict .m{font-size:17px;margin-top:6px}
+.barres{display:grid;gap:9px}.barres div{display:grid;grid-template-columns:78px 1fr 48px;align-items:center;gap:12px;font-weight:600;font-size:16px}.barres i{height:20px;border-radius:99px;background:#e8eff5;overflow:hidden}.barres i::after{content:"";display:block;height:100%;width:calc(var(--v,0)*1%);background:var(--c);border-radius:99px;transition:width .8s cubic-bezier(.2,.9,.2,1)}.barres b{text-align:right;font-weight:800}
+.accord{font-weight:600;font-size:16.500px;border-top:2px solid var(--ligne);padding-top:14px}
+.motsz{display:grid;gap:10px}.motsz p{font-size:16px}.motsz ul{display:flex;flex-wrap:wrap;gap:6px 5px;font-weight:600;font-size:17px;line-height:1.2}.motsz li{padding:5px 9px;border-radius:9px;background:#edf2f7;border:2px solid transparent;animation:grandit .35s cubic-bezier(.2,1.500,.4,1) both;animation-delay:var(--d)}.motsz li.contre{background:#fff;border:2px dashed #8ba2b7}.motsz li.fort{border-color:var(--ct)}
+.corps .btn{align-self:start;margin-top:auto}
+.lit{display:flex;gap:20px;align-items:center;flex:1}.lit p{font-size:18px}.lit b{font-size:24px;display:block;font-weight:800;line-height:1.15}
+.pts i{display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--sky);margin-right:5px;animation:pts 1s infinite alternate}.pts i:nth-child(2){animation-delay:.25s}.pts i:nth-child(3){animation-delay:.5s}@keyframes pts{to{transform:translateY(-9px)}}
+@media (max-width:899px){.rep{margin-right:12px}.rep .win{min-height:0}.corps{padding:20px 18px 18px}.onglets button{font-size:15px;gap:6px}}
+@media (max-width:480px){.onglets{padding:7px 7px 0;gap:4px}.onglets button{flex:1 1 auto;font-size:14.500px;gap:5px;padding:6px 5px}.onglets .fa{width:21px;height:21px}}
+</style>
+<section class="cadre rep" id="rep" hidden aria-label="Réponse des modèles"><div class="win"><div class="onglets" id="onglets" role="tablist" aria-label="Choisir le modèle"></div><div class="corps" id="corps" aria-live="polite"></div></div></section>
+</div>
+</div>
+<style>
+.fil h2{font-size:clamp(26px,3vw,38px);line-height:1.050;margin-bottom:18px}.fil ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.fil button{width:100%;height:100%;text-align:left;display:grid;grid-template-columns:46px 1fr;gap:4px 14px;align-content:start;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:20px;padding:14px 16px;transition:transform .15s}.fil button:hover{transform:translateY(-3px)}.fil .fa{width:46px;height:46px;grid-row:span 2}.fil small{font-size:15px;color:var(--gris)}.fil small b{color:var(--ct)}
+.pied{position:relative;z-index:1;color:var(--ink);text-align:center;font-size:15px;padding:26px 18px 22px;max-width:760px;margin:auto}
+dialog{border:3px solid var(--ink);border-radius:26px;padding:26px 28px;color:var(--ink);background:#fff;width:min(620px,calc(100vw - 32px));max-height:86dvh;overflow:auto}dialog::backdrop{background:rgb(6 20 58/.6)}dialog h2{font-size:30px;line-height:1.050;padding-right:50px}dialog p{margin-top:14px}
+.lect{display:grid;gap:14px;margin-top:20px}.lect li{display:grid;grid-template-columns:1fr auto;gap:3px 14px;align-items:baseline}.lect b{font-size:18px;font-weight:800}.lect span{grid-column:1/-1;font-size:16px}.lect i{grid-column:1/-1;height:14px;border-radius:9px;background:#e8eff5;overflow:hidden}.lect i::after{content:"";display:block;height:100%;width:var(--v);background:var(--sky);border-radius:9px}
+.fermer{position:absolute;top:16px;right:16px;width:44px;height:44px;border-radius:99px;border:3px solid var(--ink);background:#fff;display:grid;place-items:center;padding:0}.fermer svg{width:20px;height:20px}.liens{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+</style>
+<section class="fil" id="fil" hidden><h2>Vos derniers tweets</h2><ul id="liste"></ul></section>
+</main>
+<footer class="pied">Projet Deep Learning, ENIT. Modèles entraînés sur 14&nbsp;640 tweets adressés à des compagnies aériennes américaines.</footer>
+
+<dialog id="info" aria-labelledby="i-t"><button class="fermer" id="i-x" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-croix"/></svg></button><h2 id="i-t">Trois lecteurs, un tweet</h2><ul class="lect" id="lect"></ul>
+<p>Le score est le F1 macro, de 0 à 1, sur 2&nbsp;168 tweets jamais vus pendant l’entraînement.</p>
+<p><b>Quels mots ont compté&nbsp;?</b> On retire chaque mot, un par un, et on regarde si la confiance baisse.</p>
+<p><b>À savoir&nbsp;:</b> les modèles ne lisent que l’anglais, et l’ironie les trompe encore. Vos tweets ne sont pas enregistrés.</p>
+<p class="liens"><a class="btn" href="https://github.com/belsemj/airline-sentiment-analysis" target="_blank" rel="noopener">Code du projet</a><a class="btn vide" href="https://huggingface.co/Belsemm/airline-sentiment-distilbert" target="_blank" rel="noopener">Modèle DistilBERT</a></p></dialog>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="modele.js"></script>
+<script>
+{
+'use strict';
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)],B=document.body;
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches,petit=matchMedia('(max-width:899px)');
+const NOM=['Négatif','Neutre','Positif'],DU=['du négatif','du neutre','du positif'],METEO=['Avis d’orage.','Ciel couvert.','Grand soleil.'],COUL=['neg','neu','pos'];
+const MODS=[['distilbert','DistilBERT'],['bilstm','BiLSTM'],['baseline','TF-IDF']],NM=Object.fromEntries(MODS);
+const fa=(c,x='')=>`<svg class="fa ${c>=0?'c'+c:''} ${x}" aria-hidden="true"><use href="#f${c>=0?c:9}"/></svg>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const riche=s=>esc(s).replace(/(^|\s)([@#]\w+)/g,'$1<span class="at">$2</span>');
+const pc=v=>Math.round(v*100)+'\u00a0%',borne=(v,a,b)=>Math.max(a,Math.min(b,v)),haut=p=>p.indexOf(Math.max(...p));
+
+/* ---------- le petit modèle qui réagit pendant la frappe (copie de baseline.pkl) ---------- */
+const CONTR=[["won't",'will not'],["can't",'cannot'],["n't",' not'],["'re",' are'],["'s",' is'],["'d",' would'],["'ll",' will'],["'ve",' have'],["'m",' am'],["let's",'let us'],["y'all",'you all']];
+const EP=[':)',':-)',':D',':-D','=)',';)',';-)',':p',':-p','<3',':]','(:',':))',':-))'],EN=[':(',':-(',':/',':-/',':|',':-|','=(','):',':((',"':('"];
+const zone=document.createElement('textarea'),M=window.MODELE,TV=new Map();if(M)M.termes.split('|').forEach((t,j)=>TV.set(t,j));
+function nettoie(t){zone.innerHTML=t;t=zone.value.replace(/http\S+|www\.\S+/gi,' ').replace(/@[\p{L}\p{N}_]+/gu,' ');for(const e of EP)t=t.split(e).join(' emopos ');for(const e of EN)t=t.split(e).join(' emoneg ');
+t=t.toLowerCase().split('\u2019').join("'");for(const[a,b]of CONTR)t=t.split(a).join(b);return t.split('#').join(' ').replace(/[^a-z\s]/g,' ').split(/\s+/).filter(m=>m.length>1)}
+function predire(t){const w=nettoie(t),X=new Map(),a=s=>{const j=TV.get(s);if(j!==undefined)X.set(j,(X.get(j)??0)+1)};w.forEach((m,k)=>{a(m);if(w[k+1])a(m+' '+w[k+1])});
+let n=0;for(const[j,c]of X){const v=c*M.idf[j];X.set(j,v);n+=v*v}n=Math.sqrt(n)||1;const z=(M?M.biais:[0,0,0]).map(b=>b/1e4);for(const[j,v]of X)for(let c=0;c<3;c++)z[c]+=v/n*M.coef[c][j]/1e4;
+const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e[0]+e[1]+e[2];return{p:e.map(v=>v/s),vide:!X.size}}
+
+/* ---------- la bulle ---------- */
+const MASC=[];let px=innerWidth*.6,py=innerHeight*.55,mx=0,my=0,lecture=0;
+addEventListener('pointermove',e=>{px=e.clientX;py=e.clientY},{passive:true});
+function masc(q){const h=$(q);h.innerHTML=`<svg viewBox="0 0 120 114" aria-hidden="true"><path d="M38 5h44a33 33 0 0 1 33 33v18a33 33 0 0 1-33 33H56L31 110l2-21.400A33 33 0 0 1 5 56V38A33 33 0 0 1 38 5z" fill="#fff" stroke="#06143a" stroke-width="6" stroke-linejoin="round"/><g class="joue" fill="#ffb3cb"><ellipse cx="25" cy="58" rx="8" ry="5"/><ellipse cx="95" cy="58" rx="8" ry="5"/></g><g class="yeux"><g class="cil"><ellipse cx="43" cy="40" rx="7" ry="9.500" fill="#06143a"/><ellipse cx="77" cy="40" rx="7" ry="9.500" fill="#06143a"/><circle cx="45.500" cy="36" r="2.500" fill="#fff"/><circle cx="79.500" cy="36" r="2.500" fill="#fff"/></g><path class="sour" d="M31 21l16 7M89 21l-16 7" stroke="#06143a" stroke-width="5" stroke-linecap="round"/></g><path class="bou" fill="#06143a" stroke="#06143a" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const o={h,m:.5,v:0,x:0,y:0,clin:1500+Math.random()*3e3};for(const k of['yeux','cil','sour','joue','bou'])o[k]=$('.'+k,h);MASC.push(o);h.addEventListener('click',()=>{const[x,y]=centre(h);o.v=.35;eclat(x,y,'coeur',14)})}
+let but=.5;const humeur=(v,elan=0)=>{but=v;MASC.forEach(o=>o.v+=elan)};
+function dessine(o,t){const r=o.h.getBoundingClientRect();if(!r.width)return;o.v=(o.v+(but-o.m)*.1)*.8;o.m+=o.v;const m=borne(o.m,-1.200,1.200);
+let dx=px-(r.left+r.width/2),dy=py-(r.top+r.height*.4);if(lecture){dx=Math.sin(t/190)*400;dy=60}else if(document.activeElement===txt){const q=txt.getBoundingClientRect();dx=q.left+Math.min(q.width,40+txt.value.length*7)-r.left-r.width/2;dy=q.top+40-r.top-r.height*.4}
+const d=Math.hypot(dx,dy)||1,k=Math.min(1,d/r.width);o.x+=(dx/d*8*k-o.x)*.2;o.y+=(dy/d*6*k-o.y)*.2;o.yeux.setAttribute('transform',`translate(${o.x.toFixed(2)} ${o.y.toFixed(2)})`);
+if(t>o.clin+130)o.clin=t+1800+Math.random()*3600;o.cil.setAttribute('transform',!calme&&t>o.clin?'translate(0 36) scale(1 .1)':'');
+const b=m>=0?59:59-m*8,c1=b+m*(m>=0?28:20),c2=b+m*(m>=0?7:20);o.bou.setAttribute('d',`M44 ${b}Q60 ${c1} 76 ${b}Q60 ${c2} 44 ${b}Z`);o.bou.setAttribute('transform',`translate(${(o.x*.35).toFixed(2)} ${(o.y*.35).toFixed(2)})`);
+o.sour.style.opacity=borne(-m*2-.5,0,1);o.joue.style.opacity=borne(m*1.500-.2,0,1)}
+const centre=e=>{const r=e.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]};
+
+/* ---------- pluie et éclats ---------- */
+const toile=q=>{const c=$(q);return{c,g:c.getContext('2d')}},fx=toile('#fx'),pl=toile('#pluie');let P=[],G=[],pluie=0;
+function ajuste(o){const D=Math.min(devicePixelRatio||1,2),W=innerWidth*D|0,H=innerHeight*D|0;if(o.c.width!==W||o.c.height!==H){o.c.width=W;o.c.height=H}o.g.setTransform(D,0,0,D,0,0);o.g.clearRect(0,0,innerWidth,innerHeight)}
+const COEUR=new Path2D('M0 4C-7-2-4-8 0-4 4-8 7-2 0 4z'),TEINTE={0:['#ffffff','#9fc3f0'],1:['#7b8ea3','#43576b'],2:['#00ba7c','#f91880','#ffc93c'],coeur:['#f91880','#ff7ab0','#c4105a']};
+function eclat(x,y,type,n=26){if(calme)return;const col=TEINTE[type];for(let k=0;k<n;k++){const a=Math.random()*6.283,v=5+Math.random()*13;P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(type===0?1:8),r:8+Math.random()*13,a:Math.random()*6.283,w:(Math.random()-.5)*.25,t:1,d:.012+Math.random()*.014,type,c:col[k%col.length]})}}
+function tombe(){if(P.length){ajuste(fx);const g=fx.g;for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vx*=.972;p.vy=p.vy*.972+.65;p.a+=p.w;p.t-=p.d;if(p.t<=0)continue;g.save();g.translate(p.x,p.y);g.globalAlpha=Math.min(1,p.t*2);g.fillStyle=p.c;
+if(p.type===0){g.beginPath();g.moveTo(0,-p.r*.9);g.quadraticCurveTo(p.r*.7,p.r*.2,0,p.r*.5);g.quadraticCurveTo(-p.r*.7,p.r*.2,0,-p.r*.9);g.fill()}else if(p.type===1){g.rotate(p.a);g.fillRect(-p.r*.7,-p.r*.18,p.r*1.400,p.r*.36)}
+else if(p.type==='coeur'||p.c==='#f91880'){g.rotate(Math.sin(p.a)*.5);g.scale(p.r*.14,p.r*.14);g.fill(COEUR)}else{g.beginPath();g.arc(0,0,p.r*.42,0,6.283);g.fill()}g.restore()}P=P.filter(p=>p.t>0);if(!P.length)ajuste(fx)}
+const N=Math.round(pluie*Math.min(170,innerWidth/8));while(G.length<N&&!calme)G.push({x:Math.random()*innerWidth*1.200,y:-60-Math.random()*innerHeight,v:13+Math.random()*10});
+if(G.length){ajuste(pl);const g=pl.g;g.strokeStyle='#c9dcf7';g.lineWidth=2.400;g.lineCap='round';g.globalAlpha=.75;g.beginPath();for(const d of G){d.x-=d.v*.24;d.y+=d.v;g.moveTo(d.x,d.y);g.lineTo(d.x+d.v*.36,d.y-d.v*1.500);if(d.y>innerHeight+40){if(G.length>N)d.fin=1;else{d.y=-40-Math.random()*120;d.x=Math.random()*innerWidth*1.200}}}g.stroke();G=G.filter(d=>!d.fin);if(!G.length)ajuste(pl)}}
+
+/* ---------- météo ---------- */
+function temps(c,sur){COUL.forEach((k,j)=>B.classList.toggle(k,j===c));B.classList.toggle('sur',!!sur&&c>=0);pluie=c===0?(sur?1:.16):0;humeur(c===0?-1:c===1?0:c===2?1:.5,sur?.12:0)}
+const cercles=(l,y)=>l.map(([x,h,r])=>`<circle cx="${x}" cy="${h}" r="${r}"/>`).join('')+`<rect x="-200" y="${y}" width="1600" height="400"/>`;
+$('#nuages').innerHTML=[['--n1','-16px',cercles([[40,150,66],[165,118,82],[300,150,74],[450,132,58],[610,140,88],[770,112,72],[920,148,80],[1070,122,70],[1190,148,72]],150)],['--n2','-32px',cercles([[-10,186,66],[110,172,56],[235,190,70],[395,172,60],[535,192,68],[700,176,78],[862,192,62],[1000,174,66],[1150,190,74]],188)],['--n3','-52px',cercles([[30,218,58],[145,206,52],[262,224,62],[415,212,52],[556,226,58],[715,210,62],[880,226,58],[1030,208,56],[1175,222,62]],212)]].map(([c,p,s])=>`<g style="--p:${p};fill:var(${c})">${s}</g>`).join('');
+$('#rayons').innerHTML=Array.from({length:14},(_,k)=>`<path d="M138 48L150 4l12 44z" transform="rotate(${k*360/14} 150 150)"/>`).join('');
+
+/* ---------- saisie : le ciel réagit à chaque lettre ---------- */
+const txt=$('#txt'),go=$('#go'),direct=$('#direct'),rep=$('#rep'),corps=$('#corps'),droite=$('#droite');
+/* vrais tweets du jeu de test ; le dernier nombre est l'étiquette humaine (0 négatif, 1 neutre, 2 positif) */
+const EX=[['Un compliment','@SouthwestAir never lets me down!!!',2],['Une question',"@USAirways what's your pet policy?",1],['De l’ironie','@united thank you for fully boarding flight 1689 this morning before noticing we had no pilots. #fail',0],['Un piège','@AmericanAir thank you for the robotic and non helpful assistance.',0]];
+$('#ex').innerHTML=EX.map(e=>`<button type="button">${e[0]}</button>`).join('');
+let liste=[],actuel=null,frappe,horloge;
+function impression(meteo=true){const t=txt.value.trim(),L=t.length;txt.classList.toggle('long',L>74&&L<=130);txt.classList.toggle('tres',L>130);$('#efface').hidden=!t;if(!t){direct.innerHTML='Le ciel réagit pendant que vous écrivez.';if(meteo)temps(-1);return}
+const r=predire(t);if(r.vide){direct.innerHTML='Je ne reconnais aucun mot anglais.';if(meteo)temps(-1);return}const c=haut(r.p);direct.innerHTML=`${fa(c)}<span class="c${c}">Première impression&nbsp;: <b>${r.p[c]<.5?'plutôt ':''}${NOM[c].toLowerCase()}</b></span>`;if(meteo)temps(r.p[c]<.42?1:c)}
+function tape(t,fin){clearInterval(frappe);if(calme){txt.value=t;impression();fin();return}let k=0;txt.value='';const pas=Math.max(12,Math.min(38,2100/t.length));frappe=setInterval(()=>{txt.value=t.slice(0,++k);impression();if(k>=t.length){clearInterval(frappe);setTimeout(fin,260)}},pas)}
+txt.addEventListener('input',()=>{clearInterval(frappe);impression()});
+txt.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();analyser(txt.value)}});
+$('#form').addEventListener('submit',e=>{e.preventDefault();clearInterval(frappe);analyser(txt.value)});
+$('#efface').onclick=()=>{clearInterval(frappe);txt.value='';impression();txt.focus()};
+$$('#ex button').forEach((b,k)=>b.onclick=()=>tape(EX[k][1],()=>analyser(EX[k][1])));
+
+/* ---------- échange avec Python (protocole des composants Streamlit) ---------- */
+const enLigne=new URLSearchParams(location.search).has('streamlitUrl'),dire=(type,d)=>parent.postMessage({isStreamlitMessage:true,type,...d},'*');
+const demander=v=>dire('streamlit:setComponentValue',{value:v,dataType:'json'}),vus=new Set();
+if(enLigne){addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='streamlit:render')for(const r of e.data.args?.reponses??[])if(!vus.has(r.n)){vus.add(r.n);recu(r)}});dire('streamlit:componentReady',{apiVersion:1});dire('streamlit:setFrameHeight',{height:innerHeight||720})}
+function recu(r){if(!r)return;const o=liste.find(x=>x.id===r.id);if(!o)return;
+if(r.type==='mots'){o.mots[r.modele]=r.effet?{m:r.mots,e:r.effet}:{err:true}}
+else{Object.assign(o.r,r.reponses);Object.assign(o.err,r.erreurs);o.fini=r.fini}
+if(o===actuel)peint(true);peintListe()}
+/* hors ligne (aperçu) : TF-IDF répond pour de vrai ; pour les quatre exemples, réponses relevées dans l'app */
+const NOTE={[EX[0][1]]:[[9,44,47],[38,52,9]],[EX[1][1]]:[[1,98,1],[11,88,1]],[EX[2][1]]:[[86,5,9],[15,25,61]],[EX[3][1]]:[[4,2,94],[0,9,90]]};
+function apercu(d){const f=l=>l.map(v=>v/100);if(d.type==='mots'){if(d.modele!=='baseline')return recu({...d,effet:null});const w=d.texte.trim().split(/\s+/),p=predire(d.texte).p[d.classe];return recu({id:d.id,type:'mots',modele:d.modele,mots:w,effet:w.map((_,k)=>p-predire(w.filter((_,j)=>j!==k).join(' ')).p[d.classe])})}
+const n=NOTE[d.texte];recu({id:d.id,reponses:{baseline:predire(d.texte).p,...(n?{bilstm:f(n[1])}:{})},erreurs:n?{}:{bilstm:'apercu',distilbert:'apercu'},fini:!n});if(n)setTimeout(()=>recu({id:d.id,reponses:{distilbert:f(n[0])},erreurs:{},fini:true}),900)}
+const envoyer=d=>enLigne?demander({...d,cle:Date.now()+Math.random()}):setTimeout(()=>apercu(d),450);
+
+/* ---------- analyse ---------- */
+function analyser(t){t=t.trim();if(!t){$('#form').animate?.([{transform:'none'},{transform:'translateX(-9px)'},{transform:'translateX(8px)'},{transform:'none'}],{duration:280});txt.focus();return}
+const deja=liste.find(o=>o.t===t&&o.fini&&!Object.keys(o.err).length);if(deja){ouvrir(deja);return}
+actuel={id:String(Date.now()),t,r:{},err:{},mots:{},mod:'distilbert',fini:false,debut:performance.now()};liste.unshift(actuel);liste.length=Math.min(liste.length,12);
+droite.classList.add('plein');rep.hidden=false;$('#form').classList.add('balaye');lecture=1;humeur(.12);peint();envoyer({id:actuel.id,type:'analyse',texte:t});
+clearInterval(horloge);horloge=setInterval(()=>{if(!actuel||actuel.fini)return clearInterval(horloge);if(!actuel.r.distilbert)peintAttente()},1000);
+txt.blur();if(petit.matches)setTimeout(()=>rep.scrollIntoView({behavior:calme?'instant':'smooth',block:'start'}),60)}
+/* la bulle vole jusqu'à la réponse et en devient le visage */
+function place(){let e=$('.place',corps),x=0,y=0;if(!e)return;const l=e.offsetWidth;while(e&&e!==droite){x+=e.offsetLeft+(e.clientLeft||0);y+=e.offsetTop+(e.clientTop||0);e=e.offsetParent}Object.assign($('#m1').style,{left:x+'px',top:y+'px',width:l+'px'})}
+new ResizeObserver(place).observe(rep);
+const classe=(o,m)=>o.r[m]?haut(o.r[m]):-1;
+function accord(o){const l=MODS.map(([m])=>[m,classe(o,m)]);if(l.some(x=>x[1]<0))return'';const[a,b,c]=l.map(x=>x[1]);if(a===b&&b===c)return'Les trois modèles sont d’accord.';if(a!==b&&b!==c&&a!==c)return'Trois modèles, trois avis. À vous de trancher.';
+const seul=a===b?2:a===c?1:0;return`${MODS[seul][1]} n’est pas d’accord avec les deux autres${seul?`&nbsp;: il voit ${DU[l[seul][1]]}`:''}.`}
+function humain(o,c){const v=EX.find(e=>e[1]===o.t)?.[2];return v===undefined?'':v===c?` Un humain a lu la même chose que ${NM[o.mod]}.`:` Un humain, lui, a lu ${DU[v]}.`}
+function peintOnglets(){const o=actuel;$('#onglets').innerHTML=MODS.map(([m,n])=>`<button role="tab" data-m="${m}" aria-selected="${m===o.mod}">${fa(classe(o,m),classe(o,m)>=0?'arrive':'')}${n}</button>`).join('');$$('#onglets button').forEach(b=>b.onclick=()=>{actuel.mod=b.dataset.m;peint(true)})}
+function peintAttente(){if(!actuel||actuel.mod!=='distilbert'||actuel.err.distilbert)return;const s=(performance.now()-actuel.debut)/1000;corps.innerHTML=`<div class="lit"><span class="place"></span><div><b>DistilBERT lit votre tweet</b><p>${s>75?'Toujours pas de réponse. Rechargez la page, puis réessayez.':s>5?'Il se réveille. La première fois, comptez 20 à 30 secondes.':'Il compare chaque mot à tous les autres.'}</p><p class="pts" aria-hidden="true"><i></i><i></i><i></i></p></div></div>`;place()}
+function peint(neuf){const o=actuel,m=o.mod,p=o.r[m];peintOnglets();
+if(!p){if(o.err[m]){lecture=0;$('#form').classList.remove('balaye');corps.innerHTML=o.err[m]==='apercu'?`<div class="lit"><span class="place"></span><div><b>${NM[m]} répond dans l’app en ligne</b><p>Dans cet aperçu, il ne connaît que les quatre exemples. Pour votre tweet, voyez l’onglet TF-IDF.</p></div></div>`:`<div class="lit"><span class="place"></span><div><b>${NM[m]} ne répond pas</b><p>Les autres modèles restent disponibles dans les onglets. Vous pouvez aussi réessayer.</p></div></div>`;if(o.r.baseline&&o.err[m]==='apercu'&&o.fini&&!o.vu){o.vu=1;o.mod='baseline';peint(true)}}else peintAttente();place();return}
+const c=haut(p),q=o.vuM===m;lecture=0;$('#form').classList.remove('balaye');
+if(neuf||!q){corps.innerHTML=`<div class="verdict c${c}"><span class="place"></span><div><p class="v">${NOM[c]}</p><p class="m">${METEO[c]} ${p[c]<.6?`${NM[m]} hésite&nbsp;: <b>${pc(p[c])}</b>.`:`${NM[m]} est sûr à <b>${pc(p[c])}</b>.`}</p></div></div><div class="barres">${NOM.map((n,k)=>`<div class="c${k}"><span>${n}</span><i style="--v:0"></i><b>${pc(p[k])}</b></div>`).join('')}</div>${accord(o)?`<p class="accord">${accord(o)}${humain(o,c)}</p>`:''}<div class="motsz" id="motsz"></div>`;
+requestAnimationFrame(()=>requestAnimationFrame(()=>$$('.barres i',corps).forEach((e,k)=>e.style.setProperty('--v',p[k]*100))));peintMots(o,m,c);place()}
+temps(c,true);if(!q){o.vuM=m;const[x,y]=centre($('.place',corps));setTimeout(()=>eclat(x,y,c,c===1?18:34),120)}}
+function peintMots(o,m,c){const z=$('#motsz'),w=o.mots[m],col=COUL[c];
+if(!w){z.innerHTML='<button class="btn vide">Quels mots ont compté&nbsp;?</button>';$('button',z).onclick=e=>{e.target.disabled=true;e.target.textContent='Je retire les mots un par un…';lecture=1;setTimeout(()=>lecture=0,900);envoyer({id:o.id,type:'mots',modele:m,texte:o.t,classe:c})};return}
+if(w.err){z.innerHTML=enLigne?'<p>Ce calcul n’a pas abouti. Réessayez dans un instant.</p>':'<p>Pour ce modèle, le calcul se fait dans l’app en ligne. Essayez l’onglet TF-IDF.</p>';return}
+const p=o.r[m][c],k=w.e.indexOf(Math.max(...w.e)),f=w.e[k];z.innerHTML=`<p>${f>.03?`Sans «&nbsp;${esc(w.m[k])}&nbsp;», la confiance passe de ${pc(p)} à <b>${pc(p-f)}</b>.`:'Aucun mot ne décide seul&nbsp;: c’est l’ensemble qui compte.'}</p><ul class="c${c}">${w.m.map((x,j)=>{const e=w.e[j];return`<li class="${e<-.02?'contre':j===k&&f>.03?'fort':''}" style="--d:${j*28}ms;${e>.01?`background:color-mix(in srgb,var(--c) ${borne(12+e*110,12,70).toFixed(0)}%,#fff)`:''}" title="Sans ce mot : ${pc(p-e)}">${riche(x)}</li>`}).join('')}</ul>`}
+function ouvrir(o){actuel=o;o.vuM=null;txt.value=o.t;impression(false);droite.classList.add('plein');rep.hidden=false;peint(true);if(petit.matches)rep.scrollIntoView({behavior:calme?'instant':'smooth',block:'start'});else scrollTo({top:0,behavior:calme?'instant':'smooth'})}
+function peintListe(){const l=liste.filter(o=>Object.keys(o.r).length);$('#fil').hidden=l.length<2;$('#liste').innerHTML=l.map(o=>{const m=o.r.distilbert?'distilbert':o.r.baseline?'baseline':'bilstm',c=classe(o,m);return`<li><button data-id="${o.id}">${fa(c)}<span>${riche(o.t)}</span><small class="c${c}">${NM[m]}&nbsp;: <b>${NOM[c].toLowerCase()}, ${pc(o.r[m][c])}</b></small></button></li>`}).join('');$$('#liste button').forEach(b=>b.onclick=()=>ouvrir(liste.find(o=>o.id===b.dataset.id)))}
+
+/* ---------- explications ---------- */
+$('#lect').innerHTML=[['DistilBERT','relie chaque mot à tous les autres. Il connaissait déjà l’anglais.',.777],['TF-IDF + régression','donne un poids à chaque mot, puis les additionne.',.735],['BiLSTM','lit mot après mot, dans les deux sens.',.673]].map(([n,t,v])=>`<li><b>${n}</b><b>${String(v).replace('.',',')}</b><span>${t}</span><i style="--v:${v*100}%"></i></li>`).join('');
+const info=$('#info');$('#b-info').onclick=()=>info.showModal();$('#i-x').onclick=()=>info.close();info.addEventListener('click',e=>{if(e.target===info)info.close()});
+
+/* ---------- départ ---------- */
+['#m0','#m1','#m2'].forEach(masc);impression();
+if(!enLigne){const n=document.createElement('p');n.className='ap';n.textContent='Aperçu : TF-IDF répond à tout, DistilBERT et BiLSTM aux quatre exemples.';$('.gauche').append(n)}
+function image(t){mx+=((px/innerWidth*2-1)-mx)*.07;my+=((py/innerHeight*2-1)-my)*.07;if(!calme){B.style.setProperty('--mx',mx.toFixed(3));B.style.setProperty('--my',my.toFixed(3))}MASC.forEach(o=>dessine(o,t));tombe();requestAnimationFrame(image)}requestAnimationFrame(image);
+const chaud=window.claude?.hot;chaud?.snapshot?.(()=>({t:txt.value}));chaud?.ready?.(d=>{if(d?.t&&!txt.value){txt.value=d.t;impression()}});
+}
+</script>
+</body>
+</html>
